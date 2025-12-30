@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gioco della Dama</title>
+    <style>
+        :root {
+            --bg-dark: #1a1a1a;
+            --board-light: #fbe5c8; /* Beige chiaro */
+            --board-dark: #a86c43; /* Marrone scuro */
+            --player1-color: #e0e0e0; /* Bianco Ghiaccio */
+            --player2-color: #333333; /* Nero Carbone */
+            --selected-color: #ffeb3b;
+            --possible-move-color: #69f0ae;
+        }
+
+        body { 
+            margin: 0; background: var(--bg-dark); font-family: 'Segoe UI', sans-serif; 
+            display: flex; justify-content: center; align-items: center; 
+            height: 100vh; overflow: hidden; color: white;
+        }
+
+        #game-container-dama { display: flex; flex-direction: column; align-items: center; }
+
+        #status-dama { font-size: 1.5rem; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 2px; color: var(--player1-color); }
+
+        .board-dama {
+            display: grid; grid-template-columns: repeat(8, 70px); grid-template-rows: repeat(8, 70px);
+            border: 8px solid #333; box-shadow: 0 0 30px rgba(0,0,0,0.7);
+        }
+
+        .square-dama {
+            width: 70px; height: 70px; display: flex; justify-content: center; align-items: center;
+            cursor: pointer; position: relative;
+        }
+        .light-sq { background-color: var(--board-light); }
+        .dark-sq { background-color: var(--board-dark); }
+
+        /* Pedine */
+        .piece-dama {
+            width: 55px; height: 55px; border-radius: 50%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 30px; /* Per le Dame */
+            font-weight: bold;
+            box-shadow: 0 3px 5px rgba(0,0,0,0.5);
+            border: 2px solid;
+        }
+        .piece-dama.player1 { background-color: var(--player1-color); border-color: #cccccc; color: #333; }
+        .piece-dama.player2 { background-color: var(--player2-color); border-color: #111111; color: #f0f0f0; }
+        .piece-dama.king::after { content: '★'; margin-left: 5px; font-size: 0.8em; }
+
+        /* Stati */
+        .square-dama.selected { background-color: var(--selected-color) !important; }
+        .square-dama.possible-move::after {
+            content: ''; width: 25px; height: 25px; border-radius: 50%;
+            background-color: var(--possible-move-color); opacity: 0.7;
+            position: absolute;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container-dama">
+        <div id="status-dama">Tocca al Player 1</div>
+        <div class="board-dama" id="board-dama"></div>
+    </div>
+
+<script>
+    const boardDamaEl = document.getElementById('board-dama');
+    const statusDamaEl = document.getElementById('status-dama');
+    let currentDamaTurn = 1; // 1 o 2
+    let selectedDamaPiece = null;
+    let damaBoard = Array(8).fill().map(() => Array(8).fill(0)); // 0: vuoto, 1: P1, 2: P2, 3: P1 Re, 4: P2 Re
+
+    function initDamaBoard() {
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                if ((r + c) % 2 !== 0) { // Caselle scure
+                    if (r < 3) damaBoard[r][c] = 2; // Player 2 (Nero)
+                    else if (r > 4) damaBoard[r][c] = 1; // Player 1 (Bianco)
+                }
+            }
+        }
+    }
+
+    function renderDamaBoard() {
+        boardDamaEl.innerHTML = '';
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const sq = document.createElement('div');
+                sq.className = `square-dama ${(r + c) % 2 === 0 ? 'light-sq' : 'dark-sq'}`;
+                sq.dataset.r = r; sq.dataset.c = c;
+                
+                const pieceVal = damaBoard[r][c];
+                if (pieceVal !== 0) {
+                    const piece = document.createElement('div');
+                    piece.className = `piece-dama ${pieceVal === 1 || pieceVal === 3 ? 'player1' : 'player2'} ${pieceVal === 3 || pieceVal === 4 ? 'king' : ''}`;
+                    sq.appendChild(piece);
+                }
+
+                if (selectedDamaPiece && selectedDamaPiece.r === r && selectedDamaPiece.c === c) {
+                    sq.classList.add('selected');
+                }
+                
+                sq.onclick = () => onDamaSquareClick(r, c);
+                boardDamaEl.appendChild(sq);
+            }
+        }
+    }
+
+    function onDamaSquareClick(r, c) {
+        const pieceVal = damaBoard[r][c];
+        const isCurrentPlayerPiece = (currentDamaTurn === 1 && (pieceVal === 1 || pieceVal === 3)) ||
+                                     (currentDamaTurn === 2 && (pieceVal === 2 || pieceVal === 4));
+
+        if (selectedDamaPiece) {
+            // Tentativo di mossa
+            if (isValidDamaMove(selectedDamaPiece.r, selectedDamaPiece.c, r, c)) {
+                moveDamaPiece(selectedDamaPiece.r, selectedDamaPiece.c, r, c);
+                selectedDamaPiece = null;
+                switchDamaTurn();
+                renderDamaBoard();
+            } else if (isCurrentPlayerPiece) { // Cliccato un altro proprio pezzo
+                selectedDamaPiece = {r,c};
+                renderDamaBoard();
+            } else { // Cliccato casella non valida
+                selectedDamaPiece = null;
+                renderDamaBoard();
+            }
+        } else if (isCurrentPlayerPiece) {
+            selectedDamaPiece = {r,c};
+            renderDamaBoard();
+        }
+    }
+
+    function isValidDamaMove(fr, fc, tr, tc) {
+        const piece = damaBoard[fr][fc];
+        const isKing = (piece === 3 || piece === 4);
+        const player = (piece === 1 || piece === 3) ? 1 : 2;
+        
+        // La mossa deve essere su una casella scura e vuota
+        if ((tr + tc) % 2 === 0 || damaBoard[tr][tc] !== 0) return false;
+
+        const dr = tr - fr;
+        const dc = tc - fc;
+        const absDr = Math.abs(dr);
+        const absDc = Math.abs(dc);
+
+        if (absDr !== absDc) return false; // Deve essere in diagonale
+
+        // Movimento normale di un pedone (non re)
+        if (!isKing && absDr === 1) {
+            const expectedDir = (player === 1) ? -1 : 1; // P1 sale, P2 scende
+            return dr === expectedDir;
+        }
+
+        // Movimento di cattura (pedone o re)
+        if (absDr === 2) {
+            const midR = fr + dr / 2;
+            const midC = fc + dc / 2;
+            const capturedPiece = damaBoard[midR][midC];
+            const isEnemyPiece = (player === 1 && (capturedPiece === 2 || capturedPiece === 4)) ||
+                                 (player === 2 && (capturedPiece === 1 || capturedPiece === 3));
+            return isEnemyPiece;
+        }
+
+        // Movimento di una dama
+        if (isKing) {
+            return isPathClearDama(fr, fc, tr, tc);
+        }
+
+        return false;
+    }
+
+    function isPathClearDama(fr, fc, tr, tc) {
+        const dr = Math.sign(tr - fr);
+        const dc = Math.sign(tc - fc);
+        let currentR = fr + dr;
+        let currentC = fc + dc;
+        let piecesFound = 0;
+        let lastPiecePos = null;
+
+        while (currentR !== tr || currentC !== tc) {
+            if (damaBoard[currentR][currentC] !== 0) {
+                piecesFound++;
+                lastPiecePos = { r: currentR, c: currentC };
+            }
+            currentR += dr;
+            currentC += dc;
+        }
+        
+        // La dama può catturare solo un pezzo e deve atterrare dopo di esso.
+        if (piecesFound === 1) {
+            const capturedPiece = damaBoard[lastPiecePos.r][lastPiecePos.c];
+            const currentPlayerPiece = damaBoard[fr][fc];
+            const player = (currentPlayerPiece === 1 || currentPlayerPiece === 3) ? 1 : 2;
+            const isEnemyPiece = (player === 1 && (capturedPiece === 2 || capturedPiece === 4)) ||
+                                 (player === 2 && (capturedPiece === 1 || capturedPiece === 3));
+            return isEnemyPiece;
+        }
+        return piecesFound === 0; // Se non cattura, il percorso deve essere libero
+    }
+
+    function moveDamaPiece(fr, fc, tr, tc) {
+        const piece = damaBoard[fr][fc];
+        const dr = tr - fr;
+        const dc = tc - fc;
+
+        // Se è una cattura, rimuovi il pezzo mangiato
+        if (Math.abs(dr) === 2) {
+            const midR = fr + dr / 2;
+            const midC = fc + dc / 2;
+            damaBoard[midR][midC] = 0; // Rimuovi il pezzo mangiato
+        }
+
+        damaBoard[tr][tc] = piece;
+        damaBoard[fr][fc] = 0;
+
+        // Promozione a Dama
+        if (piece === 1 && tr === 0) damaBoard[tr][tc] = 3; // P1 diventa Re
+        if (piece === 2 && tr === 7) damaBoard[tr][tc] = 4; // P2 diventa Re
+    }
+
+    function switchDamaTurn() {
+        currentDamaTurn = currentDamaTurn === 1 ? 2 : 1;
+        statusDamaEl.innerText = `Tocca al Player ${currentDamaTurn}`;
+        statusDamaEl.style.color = currentDamaTurn === 1 ? 'var(--player1-color)' : 'var(--player2-color)';
+    }
+
+    // Inizializza e renderizza la dama
+    initDamaBoard();
+    renderDamaBoard();
+</script>
+
+</body>
+</html>
+
+
